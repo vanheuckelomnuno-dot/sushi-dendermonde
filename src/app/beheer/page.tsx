@@ -39,6 +39,8 @@ interface Bestelling {
   naam:             string
   telefoon:         string
   email:            string
+  afhaalDatum:      string
+  afhaalTijdstip:   string
   items:            BestellingItem[]
   totaal:           number
   opmerking?:       string
@@ -499,6 +501,12 @@ export default function BeheerPage() {
                       <div>
                         <p className="font-semibold text-charcoal text-sm">{best.naam}</p>
                         <p className="text-xs text-gray-warm font-mono">{best.bestellingNummer}</p>
+                        {best.afhaalDatum && best.afhaalTijdstip && (
+                          <p className="flex items-center gap-1 text-xs font-medium text-accent mt-1">
+                            <Clock className="w-3 h-3 shrink-0" />
+                            Afhalen: {(() => { try { return format(parseISO(best.afhaalDatum), 'EEE d MMM', { locale: nl }) } catch { return best.afhaalDatum } })()} om {best.afhaalTijdstip}
+                          </p>
+                        )}
                       </div>
                       <span className={cn('text-xs font-medium px-2.5 py-1 rounded-full border shrink-0', s.kleur)}>
                         {s.label}

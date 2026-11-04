@@ -89,6 +89,15 @@ function valideer(b: Record<string, unknown>): string | null {
   if (isNaN(totaal) || totaal <= 0)
     return 'Ongeldig totaalbedrag'
 
+  // Afhaalmoment verplicht
+  const afhaalDatum = typeof b.afhaalDatum === 'string' ? b.afhaalDatum.trim() : ''
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(afhaalDatum) || isNaN(new Date(afhaalDatum).getTime()))
+    return 'Afhaalmoment ontbreekt'
+
+  const afhaalTijdstip = typeof b.afhaalTijdstip === 'string' ? b.afhaalTijdstip.trim() : ''
+  if (!/^\d{2}:\d{2}$/.test(afhaalTijdstip))
+    return 'Afhaalmoment ontbreekt'
+
   const opm = typeof b.opmerking === 'string' ? b.opmerking : ''
   if (opm.length > 500)
     return 'Opmerking te lang (max 500 tekens)'
@@ -113,6 +122,8 @@ function mapRij(r: RowDataPacket) {
     naam:             r.naam,
     telefoon:         r.telefoon,
     email:            r.email,
+    afhaalDatum:      r.afhaal_datum instanceof Date ? r.afhaal_datum.toISOString().slice(0, 10) : String(r.afhaal_datum ?? ''),
+    afhaalTijdstip:   r.afhaal_tijdstip ?? '',
     items,
     totaal:           Number(r.totaal),
     opmerking:        r.opmerking ?? '',
@@ -160,13 +171,15 @@ export async function POST(req: NextRequest) {
   try {
     await getPool().execute(
       `INSERT INTO bestellingen
-         (bestelling_nummer, naam, telefoon, email, items, totaal, opmerking)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+         (bestelling_nummer, naam, telefoon, email, afhaal_datum, afhaal_tijdstip, items, totaal, opmerking)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         bestellingNummer,
         (body.naam as string).trim().slice(0, 100),
         (body.telefoon as string).trim().slice(0, 20),
         (body.email as string).trim().toLowerCase().slice(0, 255),
+        (body.afhaalDatum as string).trim(),
+        (body.afhaalTijdstip as string).trim(),
         JSON.stringify(body.items),
         Number(body.totaal),
         body.opmerking ? (body.opmerking as string).trim().slice(0, 500) : null,

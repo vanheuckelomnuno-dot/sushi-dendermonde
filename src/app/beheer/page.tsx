@@ -1,9 +1,9 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { format, isToday, parseISO } from 'date-fns'
+import { format, isToday, parseISO, addDays, startOfToday } from 'date-fns'
 import { nl } from 'date-fns/locale'
-import { RefreshCw, Trash2, Phone, Mail, Users, Clock, Calendar, Bell, Truck, ShoppingBag } from 'lucide-react'
+import { RefreshCw, Trash2, Phone, Mail, Users, Clock, Calendar, Bell, Truck, ShoppingBag, Lock, Unlock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatEuro } from '@/lib/utils'
 
@@ -66,7 +66,12 @@ const PIN_KEY = 'beheer_pin'
 
 type ResFilter  = 'vandaag' | 'alle' | ReservatieStatus
 type BestFilter = 'vandaag' | 'alle' | BestellingStatus
-type Weergave   = 'reservaties' | 'bestellingen'
+type Weergave   = 'reservaties' | 'bestellingen' | 'slots'
+
+// YYYY-MM-DD in lokale tijd
+function toDateStr(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
+}
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -81,6 +86,12 @@ export default function BeheerPage() {
   // bestellingen
   const [bestellingen, setBestellingen] = useState<Bestelling[]>([])
   const [bestFilter,   setBestFilter]   = useState<BestFilter>('vandaag')
+
+  // tijdslots
+  const [slotDag,       setSlotDag]       = useState<Date>(startOfToday())
+  const [alleSlots,     setAlleSlots]     = useState<string[]>([])
+  const [geblokkeerd,   setGeblokkeerd]   = useState<string[]>([])
+  const [slotsLaden,    setSlotsLaden]    = useState(false)
 
   const [weergave,  setWeergave]  = useState<Weergave>('reservaties')
   const [bezig,     setBezig]     = useState(false)
@@ -178,6 +189,41 @@ export default function BeheerPage() {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json', 'x-pin': p },
       body: JSON.stringify({ id }),
+    })
+  }
+
+  // ── Slot-acties ───────────────────────────────────────────────────────────────
+
+  const haalSlots = useCallback(async (dag: Date) => {
+    const p = sessionStorage.getItem(PIN_KEY) ?? ''
+    setSlotsLaden(true)
+    try {
+      const res = await fetch(`/api/slots?datum=${toDateStr(dag)}&admin=1`, { headers: { 'x-pin': p } })
+      if (res.ok) {
+        const data = await res.json()
+        setAlleSlots(data.alleSlots ?? [])
+        setGeblokkeerd(data.geblokkeerd ?? [])
+      }
+    } catch {}
+    setSlotsLaden(false)
+  }, [])
+
+  useEffect(() => {
+    if (ingelogd && weergave === 'slots') haalSlots(slotDag)
+  }, [ingelogd, weergave, slotDag, haalSlots])
+
+  async function toggleSlot(tijdstip: string) {
+    const p = sessionStorage.getItem(PIN_KEY) ?? ''
+    const datum = toDateStr(slotDag)
+    const isGeblokkeerd = geblokkeerd.includes(tijdstip)
+    // Optimistisch updaten
+    setGeblokkeerd((prev) =>
+      isGeblokkeerd ? prev.filter((s) => s !== tijdstip) : [...prev, tijdstip]
+    )
+    await fetch('/api/slots', {
+      method:  isGeblokkeerd ? 'DELETE' : 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-pin': p },
+      body:    JSON.stringify({ datum, tijdstip }),
     })
   }
 
@@ -303,6 +349,16 @@ export default function BeheerPage() {
           {nieuweBest > 0 && (
             <span className="bg-amber-500 text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">{nieuweBest}</span>
           )}
+        </button>
+        <button
+          onClick={() => setWeergave('slots')}
+          className={cn(
+            'flex-1 py-3 text-xs font-semibold flex items-center justify-center gap-1.5 border-b-2 transition-colors',
+            weergave === 'slots' ? 'border-accent text-accent' : 'border-transparent text-gray-warm hover:text-charcoal'
+          )}
+        >
+          <Lock className="w-3.5 h-3.5" />
+          Tijdslots
         </button>
       </div>
 
@@ -503,6 +559,73 @@ export default function BeheerPage() {
             )}
           </div>
         </>
+      )}
+
+      {/* ── Tijdslots ────────────────────────────────────────────────────────────── */}
+      {weergave === 'slots' && (
+        <div className="max-w-md mx-auto px-4 py-6 pb-12">
+          <p className="text-xs text-gray-warm mb-4 text-center">Klik op een tijdstip om het te blokkeren of deblokkeren.</p>
+
+          {/* Dag-navigatie */}
+          <div className="flex items-center justify-between gap-3 mb-5">
+            <button
+              onClick={() => setSlotDag((d) => addDays(d, -1))}
+              disabled={toDateStr(slotDag) <= toDateStr(startOfToday())}
+              className="w-9 h-9 rounded-full border border-border flex items-center justify-center text-gray-warm hover:text-charcoal disabled:opacity-30 transition-colors"
+            >
+              ‹
+            </button>
+            <div className="text-center">
+              <p className="font-semibold text-charcoal text-sm">
+                {format(slotDag, 'EEEE d MMMM yyyy', { locale: nl })}
+              </p>
+              {slotDag.getDay() === 1 && (
+                <p className="text-xs text-red-500 font-medium mt-0.5">Maandag — gesloten</p>
+              )}
+            </div>
+            <button
+              onClick={() => setSlotDag((d) => addDays(d, 1))}
+              className="w-9 h-9 rounded-full border border-border flex items-center justify-center text-gray-warm hover:text-charcoal transition-colors"
+            >
+              ›
+            </button>
+          </div>
+
+          {slotDag.getDay() === 1 ? (
+            <p className="text-center text-gray-warm text-sm py-8">Maandag is het restaurant gesloten.</p>
+          ) : slotsLaden ? (
+            <p className="text-center text-gray-warm text-sm py-8">Laden...</p>
+          ) : (
+            <div className="grid grid-cols-4 gap-2">
+              {alleSlots.map((slot) => {
+                const isBlok = geblokkeerd.includes(slot)
+                return (
+                  <button
+                    key={slot}
+                    onClick={() => toggleSlot(slot)}
+                    className={cn(
+                      'py-3 rounded-xl border text-xs font-medium transition-all flex flex-col items-center gap-1',
+                      isBlok
+                        ? 'border-red-300 bg-red-50 text-red-600 hover:bg-red-100'
+                        : 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                    )}
+                  >
+                    {slot}
+                    {isBlok
+                      ? <Lock className="w-3 h-3" />
+                      : <Unlock className="w-3 h-3" />
+                    }
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          <div className="mt-4 flex gap-3 text-xs justify-center">
+            <span className="flex items-center gap-1 text-emerald-700"><Unlock className="w-3 h-3" /> Beschikbaar</span>
+            <span className="flex items-center gap-1 text-red-600"><Lock className="w-3 h-3" /> Geblokkeerd</span>
+          </div>
+        </div>
       )}
     </div>
   )

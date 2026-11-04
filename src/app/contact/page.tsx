@@ -55,8 +55,8 @@ export default function ContactPage() {
                 </div>
                 <div>
                   <p className="font-medium text-charcoal mb-1">Telefoon</p>
-                  <a href="tel:+3252123456" className="text-gray-warm text-sm hover:text-accent transition-colors">
-                    +32 52 12 34 56
+                  <a href="tel:+3252200677" className="text-gray-warm text-sm hover:text-accent transition-colors">
+                    052 20 06 77
                   </a>
                 </div>
               </div>
@@ -79,16 +79,10 @@ export default function ContactPage() {
                   <p className="font-medium text-charcoal mb-2">Openingstijden</p>
                   <div className="space-y-1 text-sm text-gray-warm">
                     <div className="flex justify-between gap-8">
-                      <span>Maandag – Donderdag</span><span>11:30 – 21:30</span>
+                      <span>Maandag</span><span className="text-gray-400">Gesloten</span>
                     </div>
                     <div className="flex justify-between gap-8">
-                      <span>Vrijdag</span><span>11:30 – 22:30</span>
-                    </div>
-                    <div className="flex justify-between gap-8">
-                      <span>Zaterdag</span><span>12:00 – 22:30</span>
-                    </div>
-                    <div className="flex justify-between gap-8">
-                      <span>Zondag</span><span>12:00 – 21:00</span>
+                      <span>Di – Zo</span><span>16:00 – 21:00</span>
                     </div>
                   </div>
                 </div>

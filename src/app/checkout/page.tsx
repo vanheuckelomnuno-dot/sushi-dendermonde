@@ -1,11 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, CheckCircle2, MapPin } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, MapPin, Clock, Calendar, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useCart } from '@/hooks/useCart'
 import { formatEuro, generateOrderId } from '@/lib/utils'
 import { cn } from '@/lib/utils'
+import { format, addDays, startOfToday } from 'date-fns'
+import { nl } from 'date-fns/locale'
 
 interface AfhaalForm {
   voornaam:   string
@@ -15,20 +17,63 @@ interface AfhaalForm {
   opmerking:  string
 }
 
+// Di(2)–Zo(0), niet Ma(1)
+function isOpenDag(d: Date): boolean {
+  return d.getDay() !== 1
+}
+
+// YYYY-MM-DD in lokale tijd
+function toDateStr(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
+}
+
+// Genereer de eerstvolgende 7 open dagen (vandaag t/m 14 dagen vooruit)
+function beschikbareDagen(): Date[] {
+  const dagen: Date[] = []
+  const vandaag = startOfToday()
+  for (let i = 0; i < 14 && dagen.length < 7; i++) {
+    const d = addDays(vandaag, i)
+    if (isOpenDag(d)) dagen.push(d)
+  }
+  return dagen
+}
+
 export default function CheckoutPage() {
   const { cart, clearCart } = useCart()
   const [bestellingNummer] = useState(generateOrderId())
-  const [geplaatst, setGeplaatst] = useState(false)
-  const [bezig,     setBezig]     = useState(false)
-  const [fout,      setFout]      = useState<string | null>(null)
-  const [errors,    setErrors]    = useState<Partial<AfhaalForm>>({})
-  const [form,      setForm]      = useState<AfhaalForm>({
+  const [geplaatst,  setGeplaatst]  = useState(false)
+  const [bezig,      setBezig]      = useState(false)
+  const [fout,       setFout]       = useState<string | null>(null)
+  const [errors,     setErrors]     = useState<Partial<AfhaalForm & { afhaal: string }>>({})
+
+  // Tijdslot-kiezer
+  const dagen = beschikbareDagen()
+  const [dagIndex,       setDagIndex]       = useState(0)
+  const [slots,          setSlots]          = useState<string[]>([])
+  const [slotsLaden,     setSlotsLaden]     = useState(false)
+  const [gekozenTijdstip, setGekozenTijdstip] = useState<string | null>(null)
+
+  const [form, setForm] = useState<AfhaalForm>({
     voornaam:   '',
     achternaam: '',
     email:      '',
     telefoon:   '',
     opmerking:  '',
   })
+
+  const geselecteerdeDag = dagen[dagIndex]
+
+  // Haal slots op wanneer dag verandert
+  useEffect(() => {
+    if (!geselecteerdeDag) return
+    setGekozenTijdstip(null)
+    setSlotsLaden(true)
+    fetch(`/api/slots?datum=${toDateStr(geselecteerdeDag)}`)
+      .then((r) => r.json())
+      .then((data) => setSlots(data.beschikbaar ?? []))
+      .catch(() => setSlots([]))
+      .finally(() => setSlotsLaden(false))
+  }, [dagIndex]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (cart.items.length === 0 && !geplaatst) {
     return (
@@ -49,13 +94,15 @@ export default function CheckoutPage() {
   }
 
   function valideer(): boolean {
-    const e: Partial<AfhaalForm> = {}
+    const e: Partial<AfhaalForm & { afhaal: string }> = {}
     if (!form.voornaam.trim())   e.voornaam   = 'Verplicht'
     if (!form.achternaam.trim()) e.achternaam = 'Verplicht'
     if (!/^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/.test(form.email.trim()))
       e.email = 'Geldig e-mailadres vereist'
     if (!form.telefoon.trim() || form.telefoon.length < 9)
       e.telefoon = 'Geldig telefoonnummer vereist'
+    if (!gekozenTijdstip)
+      e.afhaal = 'Kies een afhaaltijdstip'
     setErrors(e)
     return Object.keys(e).length === 0
   }
@@ -86,12 +133,14 @@ export default function CheckoutPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           bestellingNummer,
-          naam:      `${form.voornaam.trim()} ${form.achternaam.trim()}`,
-          telefoon:  form.telefoon.trim(),
-          email:     form.email.trim(),
+          naam:            `${form.voornaam.trim()} ${form.achternaam.trim()}`,
+          telefoon:        form.telefoon.trim(),
+          email:           form.email.trim(),
+          afhaalDatum:     toDateStr(geselecteerdeDag),
+          afhaalTijdstip:  gekozenTijdstip,
           items,
-          totaal:    cart.subtotaal,
-          opmerking: form.opmerking.trim() || undefined,
+          totaal:          cart.subtotaal,
+          opmerking:       form.opmerking.trim() || undefined,
         }),
       })
 
@@ -131,6 +180,12 @@ export default function CheckoutPage() {
               <span className="text-charcoal">{form.voornaam} {form.achternaam}</span>
             </div>
             <div className="flex justify-between">
+              <span className="text-gray-warm">Afhalen op</span>
+              <span className="text-charcoal font-medium">
+                {geselecteerdeDag && format(geselecteerdeDag, 'EEE d MMM', { locale: nl })} om {gekozenTijdstip}
+              </span>
+            </div>
+            <div className="flex justify-between">
               <span className="text-gray-warm">Totaal</span>
               <span className="font-semibold text-charcoal">{formatEuro(cart.subtotaal || 0)}</span>
             </div>
@@ -168,81 +223,160 @@ export default function CheckoutPage() {
           <MapPin className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
           <div>
             <p className="text-sm font-semibold text-amber-900">Enkel afhaling — geen levering aan huis</p>
-            <p className="text-xs text-amber-700 mt-0.5">Je bestelling kan je ophalen aan <strong>Statieplein 34, 9200 Dendermonde</strong>.</p>
+            <p className="text-xs text-amber-700 mt-0.5">Je bestelling haal je op aan <strong>Statieplein 34, 9200 Dendermonde</strong>.</p>
           </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-8">
-          {/* Form */}
-          <div className="bg-white rounded-2xl border border-border p-6 lg:p-8">
-            <h2 className="font-semibold text-charcoal text-lg mb-1">Jouw gegevens</h2>
-            <p className="text-sm text-gray-warm mb-6">Vul je contactgegevens in voor de afhaling.</p>
+          <div className="space-y-6">
 
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {([
-                  { veld: 'voornaam'   as const, label: 'Voornaam' },
-                  { veld: 'achternaam' as const, label: 'Achternaam' },
-                ] as const).map(({ veld, label }) => (
-                  <div key={veld}>
-                    <label className="block text-xs font-medium text-charcoal mb-1.5">{label}</label>
-                    <input
-                      type="text"
-                      value={form[veld]}
-                      onChange={(e) => update(veld, e.target.value)}
+            {/* ── Tijdslot-kiezer ───────────────────────────────────────────── */}
+            <div className="bg-white rounded-2xl border border-border p-6">
+              <h2 className="font-semibold text-charcoal text-base mb-4 flex items-center gap-2">
+                <Clock className="w-4 h-4 text-accent" />
+                Wanneer kom je afhalen?
+              </h2>
+
+              {/* Dag-selector */}
+              <div className="flex items-center gap-2 mb-4">
+                <button
+                  onClick={() => setDagIndex((i) => Math.max(0, i - 1))}
+                  disabled={dagIndex === 0}
+                  className="w-8 h-8 rounded-full border border-border flex items-center justify-center text-gray-warm hover:text-charcoal disabled:opacity-30 transition-colors shrink-0"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <div className="flex gap-2 overflow-x-auto flex-1 pb-1">
+                  {dagen.map((dag, i) => (
+                    <button
+                      key={i}
+                      onClick={() => setDagIndex(i)}
                       className={cn(
-                        'w-full px-4 py-2.5 text-sm border rounded-xl focus:outline-none transition-colors',
-                        errors[veld] ? 'border-red-400 bg-red-50' : 'border-border focus:border-accent'
+                        'shrink-0 flex flex-col items-center px-3 py-2 rounded-xl border text-xs font-medium transition-all',
+                        dagIndex === i
+                          ? 'border-accent bg-accent text-white'
+                          : 'border-border text-charcoal hover:border-accent/50'
                       )}
-                    />
-                    {errors[veld] && <p className="text-red-500 text-xs mt-1">{errors[veld]}</p>}
-                  </div>
-                ))}
+                    >
+                      <span className="uppercase text-[10px] opacity-70">
+                        {format(dag, 'EEE', { locale: nl })}
+                      </span>
+                      <span className="text-base font-semibold leading-tight">{format(dag, 'd')}</span>
+                      <span className="opacity-70">{format(dag, 'MMM', { locale: nl })}</span>
+                    </button>
+                  ))}
+                </div>
+                <button
+                  onClick={() => setDagIndex((i) => Math.min(dagen.length - 1, i + 1))}
+                  disabled={dagIndex === dagen.length - 1}
+                  className="w-8 h-8 rounded-full border border-border flex items-center justify-center text-gray-warm hover:text-charcoal disabled:opacity-30 transition-colors shrink-0"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {([
-                  { veld: 'email'    as const, label: 'E-mailadres',   type: 'email' },
-                  { veld: 'telefoon' as const, label: 'Telefoonnummer', type: 'tel'   },
-                ] as const).map(({ veld, label, type }) => (
-                  <div key={veld}>
-                    <label className="block text-xs font-medium text-charcoal mb-1.5">{label}</label>
-                    <input
-                      type={type}
-                      value={form[veld]}
-                      onChange={(e) => update(veld, e.target.value)}
+              {/* Tijdslots */}
+              {slotsLaden ? (
+                <p className="text-sm text-gray-warm py-4 text-center">Tijdslots laden...</p>
+              ) : slots.length === 0 ? (
+                <p className="text-sm text-gray-warm py-4 text-center">Geen tijdslots beschikbaar voor deze dag.</p>
+              ) : (
+                <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+                  {slots.map((slot) => (
+                    <button
+                      key={slot}
+                      onClick={() => {
+                        setGekozenTijdstip(slot)
+                        if (errors.afhaal) setErrors((p) => ({ ...p, afhaal: undefined }))
+                      }}
                       className={cn(
-                        'w-full px-4 py-2.5 text-sm border rounded-xl focus:outline-none transition-colors',
-                        errors[veld] ? 'border-red-400 bg-red-50' : 'border-border focus:border-accent'
+                        'py-2 rounded-xl border text-xs font-medium transition-all',
+                        gekozenTijdstip === slot
+                          ? 'border-accent bg-accent text-white'
+                          : 'border-border text-charcoal hover:border-accent/50'
                       )}
-                    />
-                    {errors[veld] && <p className="text-red-500 text-xs mt-1">{errors[veld]}</p>}
-                  </div>
-                ))}
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-charcoal mb-1.5">Opmerking (optioneel)</label>
-                <textarea
-                  value={form.opmerking}
-                  onChange={(e) => update('opmerking', e.target.value)}
-                  rows={3}
-                  placeholder="Bijv. allergieën, speciale wensen..."
-                  className="w-full px-4 py-2.5 text-sm border border-border rounded-xl focus:outline-none focus:border-accent resize-none"
-                />
-              </div>
-
-              {fout && (
-                <p className="text-red-500 text-sm bg-red-50 border border-red-200 rounded-xl px-4 py-3">{fout}</p>
+                    >
+                      {slot}
+                    </button>
+                  ))}
+                </div>
               )}
+              {errors.afhaal && <p className="text-red-500 text-xs mt-2">{errors.afhaal}</p>}
+            </div>
 
-              <button
-                onClick={plaatsBestelling}
-                disabled={bezig}
-                className="w-full py-3.5 bg-accent disabled:opacity-60 text-white rounded-xl font-semibold hover:bg-accent-dark transition-colors"
-              >
-                {bezig ? 'Bestelling wordt geplaatst...' : `Bestelling plaatsen — ${formatEuro(cart.subtotaal)}`}
-              </button>
+            {/* ── Contactgegevens ───────────────────────────────────────────── */}
+            <div className="bg-white rounded-2xl border border-border p-6">
+              <h2 className="font-semibold text-charcoal text-base mb-4 flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-accent" />
+                Jouw gegevens
+              </h2>
+
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {([
+                    { veld: 'voornaam'   as const, label: 'Voornaam' },
+                    { veld: 'achternaam' as const, label: 'Achternaam' },
+                  ] as const).map(({ veld, label }) => (
+                    <div key={veld}>
+                      <label className="block text-xs font-medium text-charcoal mb-1.5">{label}</label>
+                      <input
+                        type="text"
+                        value={form[veld]}
+                        onChange={(e) => update(veld, e.target.value)}
+                        className={cn(
+                          'w-full px-4 py-2.5 text-sm border rounded-xl focus:outline-none transition-colors',
+                          errors[veld] ? 'border-red-400 bg-red-50' : 'border-border focus:border-accent'
+                        )}
+                      />
+                      {errors[veld] && <p className="text-red-500 text-xs mt-1">{errors[veld]}</p>}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {([
+                    { veld: 'email'    as const, label: 'E-mailadres',    type: 'email' },
+                    { veld: 'telefoon' as const, label: 'Telefoonnummer', type: 'tel'   },
+                  ] as const).map(({ veld, label, type }) => (
+                    <div key={veld}>
+                      <label className="block text-xs font-medium text-charcoal mb-1.5">{label}</label>
+                      <input
+                        type={type}
+                        value={form[veld]}
+                        onChange={(e) => update(veld, e.target.value)}
+                        className={cn(
+                          'w-full px-4 py-2.5 text-sm border rounded-xl focus:outline-none transition-colors',
+                          errors[veld] ? 'border-red-400 bg-red-50' : 'border-border focus:border-accent'
+                        )}
+                      />
+                      {errors[veld] && <p className="text-red-500 text-xs mt-1">{errors[veld]}</p>}
+                    </div>
+                  ))}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-charcoal mb-1.5">Opmerking (optioneel)</label>
+                  <textarea
+                    value={form.opmerking}
+                    onChange={(e) => update('opmerking', e.target.value)}
+                    rows={3}
+                    placeholder="Bijv. allergieën, speciale wensen..."
+                    className="w-full px-4 py-2.5 text-sm border border-border rounded-xl focus:outline-none focus:border-accent resize-none"
+                  />
+                </div>
+
+                {fout && (
+                  <p className="text-red-500 text-sm bg-red-50 border border-red-200 rounded-xl px-4 py-3">{fout}</p>
+                )}
+
+                <button
+                  onClick={plaatsBestelling}
+                  disabled={bezig}
+                  className="w-full py-3.5 bg-accent disabled:opacity-60 text-white rounded-xl font-semibold hover:bg-accent-dark transition-colors"
+                >
+                  {bezig ? 'Bestelling wordt geplaatst...' : `Bestelling plaatsen — ${formatEuro(cart.subtotaal)}`}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -263,12 +397,18 @@ export default function CheckoutPage() {
                 )
               })}
             </div>
-            <div className="border-t border-border pt-3">
+            <div className="border-t border-border pt-3 mb-3">
               <div className="flex justify-between font-semibold text-charcoal">
                 <span>Totaal</span>
                 <span>{formatEuro(cart.subtotaal)}</span>
               </div>
             </div>
+            {gekozenTijdstip && geselecteerdeDag && (
+              <div className="flex items-center gap-2 text-xs text-accent font-medium bg-accent/5 rounded-xl px-3 py-2">
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                Afhalen {format(geselecteerdeDag, 'EEE d MMM', { locale: nl })} om {gekozenTijdstip}
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -19,6 +19,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="nl" className={inter.variable}>
       <body className="min-h-screen flex flex-col">
         <CartProvider>
+          <div className="bg-accent text-white text-center text-xs sm:text-sm py-2.5 px-4 font-medium">
+            🎄 Heel december: <strong>15% korting</strong> bij binnen eten — geniet van sushi in een warme sfeer!
+          </div>
           <Navbar />
           <main className="flex-1">{children}</main>
           <Footer />

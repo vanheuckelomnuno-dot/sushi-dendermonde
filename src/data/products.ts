@@ -38,7 +38,7 @@ const F = {
 export const products: Product[] = [
   // VOORGERECHTEN
   { id: 'vg-001', naam: 'Edamame', beschrijving: 'Gestoomde edamamebonen met zeezout', prijs: 5, categorie: 'voorgerechten', ingredienten: ['Edamame', 'Zeezout'], allergenen: ['soja'], beschikbaar: true, labels: ['populair'] },
-  { id: 'vg-002', naam: 'Loempia Veg. (6st)', beschrijving: 'Knapperige vegetarische loempia', prijs: 6, categorie: 'voorgerechten', ingredienten: ['Groenten', 'Deeg'], allergenen: ['gluten'], beschikbaar: true, labels: [], stuks: 6 },
+  { id: 'vg-002', naam: 'Loempia Veg. (6st)', beschrijving: 'Knapperige vegetarische loempia', prijs: 6, categorie: 'voorgerechten', ingredienten: ['Groenten', 'Deeg'], allergenen: ['gluten'], beschikbaar: false, labels: [], stuks: 6 },
   { id: 'vg-003', naam: 'Loempia Kip (6st)', beschrijving: 'Knapperige loempia met kip', prijs: 7, categorie: 'voorgerechten', ingredienten: ['Kip', 'Groenten', 'Deeg'], allergenen: ['gluten'], beschikbaar: true, labels: ['populair'], stuks: 6 },
   { id: 'vg-004', naam: 'Kip Saté (2st)', beschrijving: 'Gegrilde kipspiesjes met pindasaus', prijs: 6, categorie: 'voorgerechten', ingredienten: ['Kip', 'Pindasaus'], allergenen: ['pinda', 'soja'], beschikbaar: true, labels: [], stuks: 2 },
   { id: 'vg-005', naam: 'Gyoza Kip (6st)', beschrijving: 'Japanse dumplings met kip', prijs: 7, categorie: 'voorgerechten', ingredienten: ['Kip', 'Kool', 'Gember'], allergenen: ['gluten', 'soja'], beschikbaar: true, labels: [], stuks: 6,
@@ -225,7 +225,7 @@ export const products: Product[] = [
   { id: 'dr-010', naam: 'Ice Tea Peach', beschrijving: 'Ice Tea Peach', prijs: 2.5, categorie: 'dranken', ingredienten: ['Thee', 'Perzik'], allergenen: [], beschikbaar: true, labels: [] },
   { id: 'dr-011', naam: 'Red Bull', beschrijving: 'Red Bull Energy Drink', prijs: 4, categorie: 'dranken', ingredienten: ['Taurine', 'Cafeïne'], allergenen: [], beschikbaar: true, labels: [] },
   { id: 'dr-015', naam: 'Stella Artois', beschrijving: 'Belgisch pilsener', prijs: 3, categorie: 'dranken', ingredienten: ['Gerst', 'Hop'], allergenen: ['gluten'], beschikbaar: true, labels: [] },
-  { id: 'dr-016', naam: 'Asahi', beschrijving: 'Japans bier', prijs: 3, categorie: 'dranken', ingredienten: ['Gerst', 'Hop'], allergenen: ['gluten'], beschikbaar: true, labels: ['populair'] },
+  { id: 'dr-016', naam: 'Asahi', beschrijving: 'Japans bier', prijs: 3, categorie: 'dranken', ingredienten: ['Gerst', 'Hop'], allergenen: ['gluten'], beschikbaar: false, labels: ['populair'] },
   { id: 'dr-017', naam: 'Sake (fles)', beschrijving: 'Premium Japanse rijstwijn', prijs: 6, categorie: 'dranken', ingredienten: ['Rijst', 'Water'], allergenen: ['gluten'], beschikbaar: true, labels: [] },
 
   // WIJNEN & BUBBELS
